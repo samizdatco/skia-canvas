@@ -72,6 +72,7 @@ describe("Context2D", ()=>{
         'oblique 10deg condensed 16pt Times New Roman': 'oblique 10deg condensed 21.333334px "Times New Roman"',
         '12px/1.5 Arial, SANS-SERIF': '12px/18px Arial, sans-serif',
         '12px "Quoted\\\\\\"Font", \'1Font\'': '12px "Quoted\\\\\\"Font", "1Font"',
+        "12px 'inherit', 'Default'": '12px "inherit", "Default"',
       }, (expected, font) => {
         ctx.font = font
         assert.equal(ctx.font, expected)
@@ -2874,7 +2875,9 @@ describe("Context2D", ()=>{
                        'mediumjunk Arial', '16px/12pxjunk Arial',
                        // `ex` & `ch` need font metrics the parsers can't see, so they're rejected
                        // rather than approximated (a no-op here; a TypeError under strict mode)
-                       '2ex Arial', '2ch Arial']){
+                       '2ex Arial', '2ch Arial',
+                       // unsupported css keywords have to be quoted to be used as family names
+                       '12px inherit', '12px Arial, INITIAL', '12px Foo default']){
         assert.equal(css.font(bad), null, `"${bad}" should be rejected`)
       }
     })
