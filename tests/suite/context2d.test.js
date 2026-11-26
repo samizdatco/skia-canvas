@@ -3106,6 +3106,19 @@ describe("Context2D", ()=>{
       ctx.fillStyle = "sILveR";
       assert.equal(ctx.fillStyle, "#c0c0c0");
 
+      // both spellings of the grey names
+
+      for (let name of ["gray", "darkgray", "lightgray", "dimgray", "slategray", "darkslategray", "lightslategray"]){
+        ctx.fillStyle = name
+        let gray = ctx.fillStyle
+        ctx.fillStyle = '#123456'
+        ctx.fillStyle = name.replace('gray', 'grey')
+        assert.equal(ctx.fillStyle, gray)
+      }
+
+      ctx.fillStyle = "DarkSlateGrey";
+      assert.equal(ctx.fillStyle, "#2f4f4f");
+
       // wrong type args
 
       let transparent = 'rgba(0, 0, 0, 0)'

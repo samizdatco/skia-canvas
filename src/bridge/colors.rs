@@ -17,8 +17,16 @@ impl CssColor{
   pub fn transparent() -> Self{ CssColor::parse("transparent").unwrap() }
 
   pub fn parse(css:&str) -> Option<Self>{
+    // linebender only knows the `gray` spellings of the css named colors
+    let keyword = css.trim().to_ascii_lowercase();
+    let is_grey = keyword.ends_with("grey") && keyword.chars().all(|c| c.is_ascii_alphabetic());
+    let css = match is_grey{
+      true => keyword.replace("grey", "gray"),
+      false => css.to_string(),
+    };
+
     // linebender covers the full CSS Color 4 syntax (oklch, lab, color(display-p3 ...), etc)
-    parse_color(css).ok().map(|mut parsed|{
+    parse_color(&css).ok().map(|mut parsed|{
       // clamp % components before conversion (as the spec requires) since linebender leaves them unbounded
       if matches!(parsed.cs, ColorSpaceTag::Hsl | ColorSpaceTag::Hwb){
         parsed.components[1] = parsed.components[1].clamp(0.0, 100.0);
