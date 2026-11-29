@@ -193,7 +193,7 @@ impl SwapchainImage{
     }
 
     // flush the surface's drawing and signal `rendered` when complete (recording its updated layout for next time)
-    fn flush_for_present(&mut self, skia_ctx:&mut gpu::DirectContext, surface:&mut skia_safe::Surface){
+    fn flush_for_present(&mut self, skia_ctx:&mut gpu::DirectContext, surface:&mut skia_safe::Surface) -> bool{
         let mut signal = [unsafe{ backend_semaphores::make_vk(self.rendered.handle().as_raw() as _) }];
         let mut flush_info = FlushInfo::default();
         unsafe{ flush_info.set_signal_semaphores(&mut signal); }
@@ -204,6 +204,7 @@ impl SwapchainImage{
             panic!("Vulkan: Skia couldn't flush to the swapchain image (device lost?)");
         }
         self.layout = vk::ImageLayout::PRESENT_SRC_KHR;
+        flushed.is_ok()
     }
 
     // queue the image for display, to be shown once `rendered` is signaled
@@ -389,12 +390,8 @@ impl VulkanBackend{
         let image = take_snapshot.then(|| surface.image_snapshot_with_bounds(surface.image_info().bounds())).flatten();
 
         // flush the image's drawing commands then submit to the GPU
-        swapchain_image.flush_for_present(&mut self.skia_ctx, &mut surface);
+        let rendered = swapchain_image.flush_for_present(&mut self.skia_ctx, &mut surface);
         self.skia_ctx.submit(gpu::SyncCpu::No);
-
-        // let skia's GPU resource cache keep glyph atlases, textures, etc. warm across frames,
-        // only purging resources that have gone unused for over a second
-        self.skia_ctx.perform_deferred_cleanup(Duration::from_secs(1), None);
 
         // fence off this frame's work and advance to the next slot
         self.in_flight.finish(&self.queue);
@@ -405,6 +402,11 @@ impl VulkanBackend{
         // queue the image for display (to be shown once the GPU finishes drawing) and recheck the swapchain's validity
         self.is_valid &= swapchain_image.enqueue_present(&self.queue);
 
-        RenderOutcome::Rendered(image)
+        // let skia's GPU resource cache keep glyph atlases, textures, etc. warm across frames,
+        // only purging resources that have gone unused for over a second
+        self.skia_ctx.perform_deferred_cleanup(Duration::from_secs(1), None);
+
+        // prevent failed renders from being cached
+        if rendered{ RenderOutcome::Rendered(image) }else{ RenderOutcome::Skipped }
     }
 }

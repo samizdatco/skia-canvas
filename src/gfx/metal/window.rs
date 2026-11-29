@@ -166,9 +166,12 @@ impl MetalBackend {
         // pass the suface's canvas to the user-provided callback
         f(surface.canvas());
 
-        let _ = self.skia_ctx.flush_and_submit();
-        self.skia_ctx.perform_deferred_cleanup(Duration::from_secs(1), None);
+        // submit the drawing commands to the GPU (and skip presenting if it fails)
+        if self.skia_ctx.flush_and_submit().is_err(){
+            return RenderOutcome::Skipped;
+        }
 
+        // update the window
         window.pre_present_notify();
         let command_buffer = self.queue.commandBuffer()
             .expect("MetalBackend: could not create command buffer");
@@ -177,6 +180,10 @@ impl MetalBackend {
 
         // during resizes, ensure drawing is complete before returning
         if sync{ command_buffer.waitUntilCompleted(); }
+
+        // let skia's GPU resource cache keep glyph atlases, textures, etc. warm across frames,
+        // only purging resources that have gone unused for over a second
+        self.skia_ctx.perform_deferred_cleanup(Duration::from_secs(1), None);
 
         // copy the frame contents (for the Frame cache) only when they'll be reused
         RenderOutcome::Rendered(snapshot.then(||
