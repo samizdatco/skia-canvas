@@ -1,6 +1,32 @@
 # Changelog
 
-<!--## 🥚 ⟩ [Unreleased]-->
+## 🥚 ⟩ [Unreleased]
+
+### New Features
+- The new [FontLibrary.load()][FontLibrary.load] method takes the same arguments as [use()][FontLibrary.use] but reads fonts directly into memory and accepts `Buffer`s or `Uint8Array`s as well as file paths
+
+### Misc. Improvements
+- [FontLibrary.use()][FontLibrary.use] now memory-maps the font files instead of loading them eagerly, so registration is faster and only the actively used portions of each font occupy memory (#332)
+- Upgraded Skia to [milestone 158](https://github.com/rust-skia/rust-skia/releases/tag/0.158.0) (via `skia-safe` 0.158.0)
+  - The native binaries are now around 7 MB smaller thanks to [ICU data subsetting](https://github.com/rust-skia/rust-skia/issues/1348)
+  - Measuring text that relies on a fallback font (e.g., rendering eastern characters after setting a Latin-only font) is now 2–4x faster
+- Rendered bitmaps are now retrieved from GPU memory asynchronously, improving parallelism in concurrent bitmap exports
+- Embedded bitmaps and fonts in PDFs are no longer copied when loading an **Image**, speeding up loading and reducing memory footprint
+
+### Breaking Changes
+- The `sans-serif` generic family now maps to Helvetica on macOS, matching browser behavior
+- Since [FontLibrary.use()][FontLibrary.use] now reads from the font files throughout the rendering process, you should be careful not to modify them while in use. Different platforms handle this differently:
+  - Linux: truncating or rewriting a font file will lead to a crash or corrupted data, but atomic file replacement will work
+  - Windows: the files can't be truncated, rewritten, or atomically replaced until the process exits
+  - macOS: the files are snapshotted and can be deleted or rewritten without ill effect
+- If your workflow requires writing to temporary font files then deleting/rewriting them, consider using [FontLibrary.load()][FontLibrary.load] instead
+
+### Bugfixes
+- Color strings now accept `grey` as well as `gray` spellings of CSS named colors
+- [font][ctx_font] now ignores unquoted CSS keywords passed as family names (e.g., `12px inherit`), and preserves the quotation marks when reading back quoted family names (#328)
+- [measureText()][measureText()] now correctly accounts for fake italics created when [`fontSynthesis`][fontSynthesis] is enabled
+
+[FontLibrary.load]: /docs/api/font-library.md#load
 
 ## 📦 ⟩ [v4.0.1] ⟩ Nov 14, 2026
 

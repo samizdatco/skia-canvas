@@ -8,7 +8,8 @@ description: Inspect your system fonts or load new ones
 | Installed Fonts           | Loading New Fonts | Typeface Details  |
 | --                        | --                | --                  |
 | [**families**](#families) | [use()](#use)     | [family()](#family) |
-| [has()](#has)             | [reset()](#reset) |                     |
+| [has()](#has)             | [load()](#load)   |                     |
+|                           | [reset()](#reset) |                     |
 
 
 
@@ -16,7 +17,7 @@ description: Inspect your system fonts or load new ones
 
 ### `.families`
 
-The `.families` property contains a list of family names, merging together all the fonts installed on the system and any fonts that have been added manually through the `FontLibrary.use()` method. Any of these names can be passed to `FontLibrary.family()` for more information.
+The `.families` property contains a list of family names, merging together all the fonts installed on the system and any fonts that have been added manually through the `FontLibrary.use()` or `load()` methods. Any of these names can be passed to `FontLibrary.family()` for more information.
 
 
 ## Methods
@@ -79,11 +80,11 @@ The `features` object itemizes all the OpenType features the font supports, iden
 FontLibrary.has(familyName)
 ```
 
-Returns `true` if the family is installed on the system or has been added via `FontLibrary.use()`.
+Returns `true` if the family is installed on the system or has been added via `FontLibrary.use()` or `load()`.
 
 ### `reset()`
 
-Uninstalls any dynamically loaded fonts that had been added via `FontLibrary.use()`.
+Uninstalls any dynamically loaded fonts that had been added via `FontLibrary.use()` or `load()`.
 
 ### `use()`
 ```js returns="{family, weight, style, width, variable, variations, instances, features, file, replaces, replacedBy}[]"
@@ -93,6 +94,15 @@ FontLibrary.use({familyName:[...fontPaths], ...})
 ```
 
 The `FontLibrary.use()` method allows you to dynamically load local font files and use them with your canvases. It can read fonts in the OpenType (`.otf`), TrueType (`.ttf`), and web-font (`.woff` & `.woff2`) file formats.
+
+:::info[Note]
+The fonts registered by `use()` are not immediately loaded into memory. Instead the files are ‘[memory mapped][mmap]’ for the duration of the Node process, so altering the files at runtime may create unwanted side effects. There are different restrictions on each platform:
+  - **Linux**: truncating or rewriting a font file will lead to a crash or corrupted data, but atomic file replacement will work
+  - **Windows**: the files can't be truncated, rewritten, or atomically replaced until the process exits
+  - **macOS**: the files are snapshotted and can be deleted or rewritten without ill effect
+
+If you need to make changes to the font files at runtime, consider using the [`load()`][fontlibrary-load] method instead.
+:::
 
 By default the family name will be taken from the font metadata, but this can be overridden by an alias you provide. Since font-wrangling can be messy, `use` can be called in a number of different ways:
 
@@ -123,7 +133,7 @@ FontLibrary.use("Grizwald", [
 // each key is the custom family name, values are the fonts in that family
 FontLibrary.use({
   Nieuwveen: ['fonts/AmstelvarAlpha-VF.ttf', 'fonts/AmstelvarAlphaItalic-VF.ttf'],
-  Fairway: 'fonts/Raleway/*.ttf'
+  Fairway: ['fonts/Raleway/Raleway-Regular.ttf', 'fonts/Raleway/Raleway-Italic.ttf']
 })
 ```
 
@@ -216,9 +226,30 @@ Only one font can be added to the library for each unique combination of family 
 ]
 ```
 
+### `load()`
+```js returns="{family, weight, style, width, variable, variations, instances, features, file, replaces, replacedBy}[]"
+FontLibrary.load([...fonts])
+FontLibrary.load(familyName, [...fonts])
+FontLibrary.load({familyName:[...fonts], ...})
+```
+
+This method accepts the same arguments as [`use()`][fontlibrary-use], but rather than just working with file paths it can also accept pre-loaded font data passed as a `Buffer` or `Uint8Array`:
+
+```js
+import {readFile} from 'fs/promises'
+let fontBytes = await readFile("fonts/Jost/Jost-Regular.ttf")
+FontLibrary.load([fontBytes]) // register the font by passing a buffer
+FontLibrary.load("Toast", [fontBytes]) // or register it with a family alias
+```
+
+It also differs from `use()` in that it will eagerly load the font data into memory rather than reading from the font file on disk as needed. This can be useful if you are creating and rewriting temporary font files dynamically (and may even remove the need for the temporary file altogether if the data is already available in memory).
+
 <!-- references_begin -->
+[fontlibrary-use]: #use
+[fontlibrary-load]: #load
 [fontinstance]: context.md#fontinstance
 [fontvariations]: context.md#fontvariationsettings
 [fontfeatures]: context.md#fontfeaturesettings
+[mmap]: https://en.wikipedia.org/wiki/Memory-mapped_file
 [VariableFonts]: https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_Fonts/Variable_Fonts_Guide
 <!-- references_end -->
