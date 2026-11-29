@@ -513,7 +513,7 @@ pub type MetricsKey = (u64, String, Option<u32>); // (state hash, text, maxWidth
 const METRICS_CAP: usize = 2048;
 
 // glyph bounds cache (memoizes glyph outline -> bounds extraction)
-pub type OutlineKey = (u32, skia_safe::GlyphId, u32, bool); // (typeface id, glyph, font size bits, fake bold)
+pub type OutlineKey = (u32, skia_safe::GlyphId, u32, bool, bool); // (typeface id, glyph, font size bits, fake bold, fake italic)
 const OUTLINE_CAP: usize = 16384;
 
 thread_local!(
@@ -532,9 +532,9 @@ pub fn cached_metrics(key:MetricsKey, compute:impl FnOnce() -> TextMetrics) -> R
 }
 
 // retrieve (or compute) a glyph's precise bounds (`None` for glyphs without outlines)
-pub fn cached_glyph_bounds(face:u32, size:f32, fake_bold:bool, glyphs:&[skia_safe::GlyphId], mut compute:impl FnMut(skia_safe::GlyphId) -> Option<Rect>) -> Vec<Option<Rect>>{
+pub fn cached_glyph_bounds(face:u32, size:f32, fake_bold:bool, fake_italic:bool, glyphs:&[skia_safe::GlyphId], mut compute:impl FnMut(skia_safe::GlyphId) -> Option<Rect>) -> Vec<Option<Rect>>{
   OUTLINE_CACHE.with_borrow_mut(|cache| glyphs.iter().map(|&glyph| {
-    let key = (face, glyph, size.to_bits(), fake_bold);
+    let key = (face, glyph, size.to_bits(), fake_bold, fake_italic);
     cache.get(&key).unwrap_or_else(|| {
       let bounds = compute(glyph);
       cache.put(key, bounds);

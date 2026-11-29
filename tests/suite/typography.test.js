@@ -71,6 +71,13 @@ describe("Typography", () => {
 
     // check that the setting isn't cached across calls
     assert(opaque(render("700", true)) > opaque(regular))
+
+    // ink bounds include the faux oblique even after measuring the upright glyphs
+    ctx.font = "italic 80px Monoton"
+    ctx.fontSynthesis = false
+    let upright = ctx.measureText("RR").actualBoundingBoxRight
+    ctx.fontSynthesis = true
+    assert(ctx.measureText("RR").actualBoundingBoxRight > upright)
   })
 
   test("fontHinting", () => {

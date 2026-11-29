@@ -272,12 +272,12 @@ impl Typesetter{
 
   // bounds of all the actual glyph outlines (at Skia's canonical 64px size) in a run
   fn ink_bounds(font:&Font, glyphs:&[GlyphId], positions:&[Point], origin:Point) -> Rect {
-    let (face, fake_bold) = (font.typeface().unique_id(), font.is_embolden());
+    let (face, fake_bold, fake_italic) = (font.typeface().unique_id(), font.is_embolden(), font.skew_x() != 0.0);
     let size = if fake_bold { font.size() } else { 64.0 }; // fake bold is size-dependent
     let scale = font.size() / size;
 
     // get each glyph's outline bounds (empty for blank glyphs like spaces, None for glyphs without an outline)
-    let outlines = cached_glyph_bounds(face, size, fake_bold, glyphs, |glyph| {
+    let outlines = cached_glyph_bounds(face, size, fake_bold, fake_italic, glyphs, |glyph| {
       let font = font.with_size(size)?;
       font.get_path(glyph).map(|path| path.compute_tight_bounds())
         .or_else(|| font.measure_text([glyph].as_slice(), None).1.is_empty().then(Rect::new_empty))
