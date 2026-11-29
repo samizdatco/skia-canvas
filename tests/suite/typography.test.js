@@ -69,7 +69,7 @@ describe("Typography", () => {
     assert.equal(opaque(render("700", false)), opaque(regular))
     assert(!differs(render("italic", false), regular))
 
-    // check that the setting isn't cached across calls (i.e., FontLibrary clears its cache)
+    // check that the setting isn't cached across calls
     assert(opaque(render("700", true)) > opaque(regular))
   })
 

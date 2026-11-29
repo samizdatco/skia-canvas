@@ -10,7 +10,7 @@ use skia_safe::textlayout::{
   TextAlign, TextDecorationStyle, TextDirection, TextStyle,
 };
 use read_fonts::{TableProvider, tables::{os2::SelectionFlags, mvar::tags::{HASC, HDSC}}};
-use crate::font_library::{FontLibrary, RenderAttrs, cached_glyph_bounds};
+use crate::font_library::{FontLibrary, cached_glyph_bounds};
 use crate::opentype::FontTables;
 use crate::bridge::*;
 use crate::context::State;
@@ -53,15 +53,7 @@ impl Typesetter{
       c => c
     }).collect::<String>();
 
-    let typefaces = FontLibrary::with_shared(|lib|
-      lib
-        .set_render_attrs(RenderAttrs{
-          hinting: char_style.font_hinting(),
-          edging: char_style.font_edging(),
-          synthesize: graf_style.fake_missing_font_styles(),
-        })
-        .font_collection()
-    );
+    let typefaces = FontLibrary::with_shared(|lib| lib.font_collection());
 
     static FONT_CHECK:Once = Once::new();
     FONT_CHECK.call_once(|| if FontLibrary::is_empty(){

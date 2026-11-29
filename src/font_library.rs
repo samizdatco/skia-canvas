@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use neon::prelude::*;
 
 use std::hash::Hash;
-use skia_safe::{font::Edging, FontHinting, FontMgr, Rect, Typeface};
+use skia_safe::{FontMgr, Rect, Typeface};
 use skia_safe::font_style::FontStyle;
 use skia_safe::textlayout::{FontCollection, TypefaceFontProvider, TextStyle};
 use skia_safe::utils::OrderedFontMgr;
@@ -38,7 +38,6 @@ pub struct FontLibrary{
     fonts: Vec<(Typeface, Option<String>)>,
     sources: HashMap<u32, String>,
     generics_cache: Vec<(Typeface, Option<String>)>,
-    collection_attrs: RenderAttrs,
   }
 
 impl FontLibrary{
@@ -66,7 +65,7 @@ impl FontLibrary{
         skia_safe::graphics::set_font_cache_count_limit(8192);
 
         RefCell::new(FontLibrary{
-          mgr:FontMgr::default(), fonts:vec![], sources:HashMap::new(), collection:None, collection_attrs:RenderAttrs::default(), generics_cache:vec![]
+          mgr:FontMgr::default(), fonts:vec![], sources:HashMap::new(), collection:None, generics_cache:vec![]
         })
       });
 
@@ -341,15 +340,6 @@ impl FontLibrary{
       )
   }
 
-  pub fn set_render_attrs(&mut self, attrs:RenderAttrs) -> &mut Self{
-    // skia's layout & font-resolution caches don't key on any of these attrs, so manually invalidate if changed
-    if attrs != self.collection_attrs{
-      self.collection_attrs = attrs;
-      self.font_collection().clear_caches();
-    }
-    self
-  }
-
   // return data that's already an sfnt as-is and convert Type1/CFF data to TTF
   pub fn sfnt_from(data:&[u8]) -> Option<Cow<'_, [u8]>>{
     if matches!(data.get(..4), Some(b"OTTO" | b"true" | b"ttcf" | [0, 1, 0, 0])){
@@ -479,19 +469,6 @@ impl OutlinePen for Glyphs{
     if !self.outline.elements().is_empty(){ self.outline.curve_to((cx0 as f64, cy0 as f64), (cx1 as f64, cy1 as f64), (x as f64, y as f64)) }
   }
   fn close(&mut self){ if !self.outline.elements().is_empty(){ self.outline.close_path() } }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub struct RenderAttrs{
-  pub hinting: FontHinting,
-  pub edging: Edging,
-  pub synthesize: bool,
-}
-
-impl Default for RenderAttrs{
-  fn default() -> Self{
-    Self{hinting:FontHinting::None, edging:Edging::AntiAlias, synthesize:true}
-  }
 }
 
 //
