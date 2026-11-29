@@ -198,7 +198,8 @@ impl SwapchainImage{
         let mut flush_info = FlushInfo::default();
         unsafe{ flush_info.set_signal_semaphores(&mut signal); }
 
-        let signaled = skia_ctx.flush_surface_with_access(surface, BackendSurfaceAccess::Present, &flush_info);
+        let flushed = skia_ctx.flush_surface_with_access(surface, BackendSurfaceAccess::Present, &flush_info);
+        let signaled = flushed.unwrap_or_else(|err| err.submitted);
         if signaled == SemaphoresSubmitted::No && skia_ctx.abandoned(){
             panic!("Vulkan: Skia couldn't flush to the swapchain image (device lost?)");
         }

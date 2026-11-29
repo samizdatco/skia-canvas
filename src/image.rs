@@ -324,7 +324,7 @@ pub fn to_tiff(mut cx: FunctionContext) -> JsResult<JsValue> {
       let pixmap = Pixmap::new(&info, &mut pixel, info.min_row_bytes())?;
 
       let mut webp = Vec::new();
-      let opts = webp_encoder::Options{ compression: webp_encoder::Compression::Lossy, quality: 0.0 };
+      let opts = webp_encoder::Options{ compression: webp_encoder::Compression::Lossy, quality: 0.0, method: None };
       if !webp_encoder::encode(&pixmap, &mut webp, &opts) { return None }
       if webp.get(..4)? != b"RIFF" || webp.get(8..12)? != b"WEBP" { return None }
 

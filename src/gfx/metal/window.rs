@@ -166,7 +166,7 @@ impl MetalBackend {
         // pass the suface's canvas to the user-provided callback
         f(surface.canvas());
 
-        self.skia_ctx.flush_and_submit();
+        let _ = self.skia_ctx.flush_and_submit();
         self.skia_ctx.perform_deferred_cleanup(Duration::from_secs(1), None);
 
         window.pre_present_notify();

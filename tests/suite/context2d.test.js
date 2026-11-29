@@ -1638,7 +1638,7 @@ describe("Context2D", ()=>{
       ctx.font = '20px Monoton'
       ctx.textWrap = true
       ctx.fillText('word\u00ADword\u00ADword\u00ADword', 10, 30, 150)
-      let {data} = ctx.getImageData(155, 17, 10, 10)
+      let {data} = ctx.getImageData(10 + ctx.measureText('word').width, 17, 8, 10)
       assert(data.some(a => a))
     })
 
