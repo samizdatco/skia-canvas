@@ -44,6 +44,7 @@ serde_json = { version = "1.0", features = ["preserve_order"] }
 read-fonts = "0.43" # must be the same version hayro uses
 write-fonts = "=0.52.0" # must be the sibling release to read-fonts
 wuff = "0.2"
+memmap2 = "0.9"
 skia-safe = { version = "0.158.0", features = ["textlayout", "webp", "svg"] }
 
 # vulkan

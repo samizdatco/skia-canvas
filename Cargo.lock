@@ -2057,6 +2057,7 @@ dependencies = [
  "libc",
  "libloading 0.9.0",
  "little_exif",
+ "memmap2",
  "neon",
  "objc2 0.6.5",
  "objc2-core-foundation",

@@ -1149,6 +1149,12 @@ interface FontLibrary {
     families: Record<string, readonly string[] | string>
   ): Record<string, Font[]>
 
+  load(familyName: string, fontPaths?: string | readonly string[]): Font[]
+  load(fontPaths: readonly string[]): Font[]
+  load(
+    families: Record<string, readonly string[] | string>
+  ): Record<string, Font[]>
+
   reset(): void
 }
 

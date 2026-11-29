@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::fs;
 use std::path::Path;
+use memmap2::MmapOptions;
 use std::collections::HashMap;
 use neon::prelude::*;
 
@@ -245,18 +246,31 @@ impl FontLibrary{
     )
   }
 
-  fn load_font(&self, path:&Path) -> Result<Typeface, String>{
-    let bytes = fs::read(path).map_err(|why| format!("{}: \"{}\"", why, path.display()))?;
+  fn load_font(&self, path:&Path, mapped:bool) -> Result<Typeface, String>{
     let undecodable = || format!("Could not decode font data in {}", path.display());
 
+    #[cfg(target_os = "linux")]
+    if mapped { sigbus::install(); } // print a meaningful error if a mapped font is truncated
+
+    // mmap files passed to use() rather than copying them, read normally for load()
+    let data = mapped.then_some(path).and_then(|path| fs::File::open(path).ok())
+      .and_then(|file| match cfg!(target_os = "macos"){
+        // use CoW on macOS to survive file modification, read-only elsewhere
+        true => unsafe{ MmapOptions::new().map_copy_read_only(&file) },
+        false => unsafe{ MmapOptions::new().map(&file) },
+      }.ok())
+      .map(Data::new_with_owner)
+      .map_or_else(|| fs::read(path).map(Data::new_with_owner), Ok)
+      .map_err(|why| format!("{}: \"{}\"", why, path.display()))?;
+
     // decode woff/woff2 to sfnt, rejecting malformed files rather than passing them to skia
-    let bytes = match bytes.get(..4){
-      Some(b"wOFF") => wuff::decompress_woff1(&bytes).ok(),
-      Some(b"wOF2") => wuff::decompress_woff2(&bytes).ok(),
-      _ => Some(bytes),
+    let data = match data.as_bytes().get(..4){
+      Some(b"wOFF") => wuff::decompress_woff1(data.as_bytes()).ok().map(Data::new_with_owner),
+      Some(b"wOF2") => wuff::decompress_woff2(data.as_bytes()).ok().map(Data::new_with_owner),
+      _ => Some(data),
     }.ok_or_else(undecodable)?;
 
-    self.mgr.new_from_data(Data::new_with_owner(bytes), None).ok_or_else(undecodable)
+    self.mgr.new_from_data(data, None).ok_or_else(undecodable)
   }
 
   // register each font and return the resolution details for name/style collisions
@@ -545,6 +559,50 @@ pub fn cached_glyph_bounds(face:u32, size:f32, fake_bold:bool, fake_italic:bool,
 
 
 //
+// Crash reports for mapped fonts
+//
+
+// linux raises SIGBUS when a mapped file has been truncated (macOS keeps a snapshot instead)
+#[cfg(target_os = "linux")]
+mod sigbus{
+  use std::sync::OnceLock;
+
+  static PREVIOUS: OnceLock<libc::sigaction> = OnceLock::new();
+
+  pub fn install(){
+    // lazily install the handler on first use
+    PREVIOUS.get_or_init(|| unsafe{
+      let mut action:libc::sigaction = std::mem::zeroed();
+      let mut previous = std::mem::zeroed();
+      action.sa_sigaction = on_sigbus as *const () as usize;
+      action.sa_flags = libc::SA_SIGINFO;
+      libc::sigaction(libc::SIGBUS, &action, &mut previous);
+      previous
+    });
+  }
+
+  extern "C" fn on_sigbus(_signal:libc::c_int, info:*mut libc::siginfo_t, _context:*mut libc::c_void){
+    // identify the mapped font that was modified
+    let addr = unsafe{ (*info).si_addr() } as usize;
+    let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
+    let path = maps.lines().find_map(|line|{
+      let (range, rest) = line.split_once(' ')?;
+      let (start, end) = range.split_once('-')?;
+      let span = usize::from_str_radix(start, 16).ok()?..usize::from_str_radix(end, 16).ok()?;
+      span.contains(&addr).then(|| rest.find('/').map(|i| &rest[i..]))?
+    });
+    if let Some(path) = path{
+      eprintln!("The font \"{path}\" was truncated or rewritten while in use (try using FontLibrary.load() instead)");
+    }
+
+    // let signal bubble up to the previously installed handler
+    if let Some(previous) = PREVIOUS.get(){
+      unsafe{ libc::sigaction(libc::SIGBUS, previous, std::ptr::null_mut()); }
+    }
+  }
+}
+
+//
 // Javascript Methods
 //
 
@@ -598,10 +656,11 @@ pub fn family(mut cx: FunctionContext) -> JsResult<JsValue> {
 pub fn addFamily(mut cx: FunctionContext) -> JsResult<JsValue> {
   let alias = opt_string_arg(&mut cx, 1);
   let filenames = cx.argument::<JsArray>(2)?.to_vec(&mut cx)?;
+  let mapped = bool_arg_or(&mut cx, 3, false);
 
   // load and parse all the font files
   let fonts = strings_in(&mut cx, &filenames)?.into_iter()
-    .map(|filename| FontLibrary::with_shared(|lib| lib.load_font(Path::new(&filename))).map(|font| (font, filename)))
+    .map(|filename| FontLibrary::with_shared(|lib| lib.load_font(Path::new(&filename), mapped)).map(|font| (font, filename)))
     .collect::<Result<Vec<_>, _>>()
     .or_else(|msg| cx.throw_error(msg))?;
 

@@ -1917,6 +1917,28 @@ describe("FontLibrary", ()=>{
     assert(!FontLibrary.has(alias))
   })
 
+  test("can load fonts", ()=>{
+    let render = family => {
+      ctx.clearRect(0, 0, WIDTH, HEIGHT)
+      ctx.font = `64px ${family}`
+      ctx.fillText('Loaded', 16, 128)
+      return Array.from(ctx.getImageData(0, 0, WIDTH, 192).data)
+    }
+
+    // loaded ttf & woff2 files describe and draw the same as mapped ones
+    for (const font of ["AmstelvarAlpha-VF.ttf", "Monoton-Regular.woff2"]){
+      let [used] = FontLibrary.use("Used", [findFont(font)]),
+          [loaded] = FontLibrary.load("Loaded", [findFont(font)])
+      assert.deepEqual({...loaded, family:"Used"}, used)
+      assert.deepEqual(render("Loaded"), render("Used"))
+    }
+
+    // load() accepts the same signatures as use()
+    let families = FontLibrary.load({Copied:findFont("AmstelvarAlpha-VF.ttf")})
+    assert.equal(families.Copied[0].family, "Copied")
+    assert(FontLibrary.has("Copied"))
+  })
+
   test("can replace fonts", ()=>{
     let vf = findFont("AmstelvarAlpha-VF.ttf"),
         regular = findFont("montserrat-latin/montserrat-v30-latin-regular.woff2"),
