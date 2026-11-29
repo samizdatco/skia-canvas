@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use neon::prelude::*;
 
 use std::hash::Hash;
-use skia_safe::{font::Edging, FontHinting, FontMgr, Rect, Typeface};
+use skia_safe::{font::Edging, Data, FontHinting, FontMgr, Rect, Typeface};
 use skia_safe::font_style::FontStyle;
 use skia_safe::textlayout::{FontCollection, TypefaceFontProvider, TextStyle};
 use skia_safe::utils::OrderedFontMgr;
@@ -247,17 +247,22 @@ impl FontLibrary{
   }
 
   fn load_font(&self, path:&Path) -> Result<Typeface, String>{
-    let bytes = fs::read(path).map_err(|why| format!("{}: \"{}\"", why, path.display()))?;
     let undecodable = || format!("Could not decode font data in {}", path.display());
 
-    // decode woff/woff2 to sfnt, rejecting malformed files rather than passing them to skia
-    let bytes = match bytes.get(..4){
-      Some(b"wOFF") => wuff::decompress_woff1(&bytes).ok(),
-      Some(b"wOF2") => wuff::decompress_woff2(&bytes).ok(),
-      _ => Some(bytes),
-    }.ok_or_else(undecodable)?;
+    // map the file rather than reading it, so skia pages glyph data in from disk as it's used
+    // instead of holding a private copy of every registered font in memory
+    let data = match Data::from_filename(path){
+      Some(data) => data,
+      // mapping fails for unreadable and empty files, so read those to report the same errors as before
+      None => Data::new_copy(&fs::read(path).map_err(|why| format!("{}: \"{}\"", why, path.display()))?),
+    };
 
-    self.mgr.new_from_bytes(&bytes, None).ok_or_else(undecodable)
+    // decode woff/woff2 to sfnt, rejecting malformed files rather than passing them to skia
+    match data.as_bytes().get(..4){
+      Some(b"wOFF") => wuff::decompress_woff1(data.as_bytes()).ok().and_then(|sfnt| self.mgr.new_from_bytes(&sfnt, None)),
+      Some(b"wOF2") => wuff::decompress_woff2(data.as_bytes()).ok().and_then(|sfnt| self.mgr.new_from_bytes(&sfnt, None)),
+      _ => self.mgr.new_from_data(data, None),
+    }.ok_or_else(undecodable)
   }
 
   // register each font and return the resolution details for name/style collisions
