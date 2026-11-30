@@ -29,10 +29,10 @@ index 71012f3..8917594 100644
      }
  
 diff --git a/skia-bindings/build_support/platform/linux.rs b/skia-bindings/build_support/platform/linux.rs
-index fce693b..5c50b43 100644
+index 119d3a4..5c50b43 100644
 --- a/skia-bindings/build_support/platform/linux.rs
 +++ b/skia-bindings/build_support/platform/linux.rs
-@@ -30,23 +30,22 @@ impl PlatformDetails for Linux {
+@@ -30,27 +30,22 @@ impl PlatformDetails for Linux {
      }
  
      fn link_libraries(&self, features: &Features) -> Vec<String> {
@@ -44,7 +44,11 @@ index fce693b..5c50b43 100644
      let mut libs = vec!["stdc++".to_string()];
  
 -    // Use pkg-config for system libraries when available
--    add_pkg_config_libs(&mut libs, "freetype2", &["freetype"]);
+-    // When `embed-freetype` is enabled, Skia builds its own FreeType
+-    // (`skia_use_system_freetype2 = no()`), so the system library must not be linked.
+-    if !features[feature::EMBED_FREETYPE] {
+-        add_pkg_config_libs(&mut libs, "freetype2", &["freetype"]);
+-    }
 -    add_pkg_config_libs(&mut libs, "fontconfig", &["fontconfig"]);
 +    // don't add freetype & fontconfig to the list of shared libraries to be linked
 +    // since we'll be adding static versions in binaries_config.rs
