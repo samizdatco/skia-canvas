@@ -343,7 +343,7 @@ impl<'a> PictureDevice<'a, '_>{
         })
         .and_then(|data|{
           fonts.size.set(fonts.size.get() + (*data).as_ref().len());
-          FONT_MGR.with(|mgr| mgr.new_from_bytes((*data).as_ref(), None))
+          FONT_MGR.with(|mgr| mgr.new_from_data(Data::new_with_owner(SharedFont(data)), None))
         })
     ).clone()?;
     fonts.verify_glyph(font_key, &typeface, glyph).then_some(typeface)
@@ -541,9 +541,10 @@ impl<'a> PictureDevice<'a, '_>{
         let layer_bounds = SkRect::from_iwh(width as i32, height as i32);
         dev.canvas.save_layer(&SaveLayerRec::default().paint(&sk_paint).bounds(&layer_bounds));
         dev.canvas.draw_image_with_sampling_options(&sk_image, (0, 0), sample_opts, None);
-        if let Some(mask) = alpha_image(&a){
+        let mask_sampling = sampling(a.interpolate);
+        if let Some(mask) = alpha_image(a){
           dev.canvas.draw_image_rect_with_sampling_options(
-            &mask, None, SkRect::from_iwh(width as i32, height as i32), sampling(a.interpolate),
+            &mask, None, SkRect::from_iwh(width as i32, height as i32), mask_sampling,
             &blend_paint(SkBlendMode::DstIn)
           );
         }
@@ -576,12 +577,13 @@ impl<'a> PictureDevice<'a, '_>{
         // an alpha-only image drawn with a shader paint acts as a mask for that shader
         let rect = kurbo::Rect::new(0.0, 0.0, stencil.width as f64, stencil.height as f64);
         let Some(mut pattern_paint) = self.paint_for(paint, transform, false, || map_rect(transform, rect)) else { return };
-        let Some(mask) = alpha_image(&stencil) else { return };
+        let mask_sampling = sampling(stencil.interpolate);
+        let Some(mask) = alpha_image(stencil) else { return };
         pattern_paint.set_anti_alias(false); // prevent fringing at outer edge
 
         self.with_ctm(transform, |dev|{
           dev.clip_to_shading(paint, transform);
-          dev.canvas.draw_image_with_sampling_options(&mask, (0, 0), sampling(stencil.interpolate), Some(&pattern_paint));
+          dev.canvas.draw_image_with_sampling_options(&mask, (0, 0), mask_sampling, Some(&pattern_paint));
         });
       }
     }
@@ -618,6 +620,12 @@ impl<'a> Group<'a>{
 thread_local!(static DOCUMENT_FONTS: RefCell<VecDeque<(u64, Rc<DocumentFonts>)>> = RefCell::default());
 const MAX_FONT_DOCUMENTS:usize = 16;   // memoize converted fonts from up to 16 docs
 const MAX_FONT_BYTES:usize = 16 << 20; // but cap storage at 16MB (and evict LRU)
+
+// wrap hayro's font bytes so skia can share them rather than needing a copy
+struct SharedFont(FontData);
+impl AsRef<[u8]> for SharedFont{
+  fn as_ref(&self) -> &[u8]{ (*self.0).as_ref() }
+}
 
 #[derive(Default)]
 struct DocumentFonts{
@@ -1100,14 +1108,14 @@ fn rgba_image(rgba:Vec<u8>, width:u32, height:u32) -> Option<skia_safe::Image>{
   let info = ImageInfo::new(
     (width as i32, height as i32), ColorType::RGBA8888, AlphaType::Unpremul, ColorSpace::new_srgb()
   );
-  images::raster_from_data(&info, Data::new_copy(&rgba), info.min_row_bytes())
+  images::raster_from_data(&info, Data::new_with_owner(rgba), info.min_row_bytes())
 }
 
-fn alpha_image(luma:&LumaData) -> Option<skia_safe::Image>{
+fn alpha_image(luma:LumaData) -> Option<skia_safe::Image>{
   let info = ImageInfo::new(
     (luma.width as i32, luma.height as i32), ColorType::Alpha8, AlphaType::Premul, None
   );
-  images::raster_from_data(&info, Data::new_copy(&luma.data), info.min_row_bytes())
+  images::raster_from_data(&info, Data::new_with_owner(luma.data), info.min_row_bytes())
 }
 
 fn blend_mode(mode:BlendMode) -> SkBlendMode{

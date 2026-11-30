@@ -89,7 +89,7 @@ impl ReadbackSurface{
     }
 
     // ...then convert back to the requested type
-    images::raster_from_data(&staged, Data::new_copy(&rgba), staged.min_row_bytes())
+    images::raster_from_data(&staged, Data::new_with_owner(rgba), staged.min_row_bytes())
       .map(|image| image.read_pixels(
         dst_info, pixels, dst_info.min_row_bytes(), (0,0), skia_safe::image::CachingHint::Allow
       ))

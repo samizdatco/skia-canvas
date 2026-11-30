@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use neon::prelude::*;
 
 use std::hash::Hash;
-use skia_safe::{FontMgr, Rect, Typeface};
+use skia_safe::{Data, FontMgr, Rect, Typeface};
 use skia_safe::font_style::FontStyle;
 use skia_safe::textlayout::{FontCollection, TypefaceFontProvider, TextStyle};
 use skia_safe::utils::OrderedFontMgr;
@@ -256,7 +256,7 @@ impl FontLibrary{
       _ => Some(bytes),
     }.ok_or_else(undecodable)?;
 
-    self.mgr.new_from_bytes(&bytes, None).ok_or_else(undecodable)
+    self.mgr.new_from_data(Data::new_with_owner(bytes), None).ok_or_else(undecodable)
   }
 
   // register each font and return the resolution details for name/style collisions
