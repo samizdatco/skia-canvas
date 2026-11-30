@@ -20,6 +20,7 @@ const CRC32: Crc<u32> = Crc::<u32>::new(&CRC_32_ISO_HDLC);
 use crate::canvas::BoxedCanvas;
 use crate::context::BoxedContext2D;
 use crate::gfx::RenderingEngine;
+use crate::gfx::engine::render_thread::{self, Transfer};
 use crate::gfx::cache::{may_snapshot, Cache};
 use crate::mem;
 
@@ -442,6 +443,12 @@ impl Page{
     Size::new(self.bounds.width() * density, self.bounds.height() * density).to_floor()
   }
 
+  // the image info for a raw export of the page
+  fn raw_info(&self, opts:&ExportOptions) -> ImageInfo{
+    let alpha_type = if opts.premultiplied{ AlphaType::Premul }else{ AlphaType::Unpremul };
+    ImageInfo::new(self.scaled_dimensions(opts.density), opts.color_type, alpha_type, Some(self.color_space.clone()))
+  }
+
   // draw all or a slice of the page's layers into a canvas, optionally adding a matrix transform to each.
   // the `replay` mode selects how isolation groups are handled (for bitmaps vs PDF vs SVG)
   pub fn playback_from(&self, canvas:&SkCanvas, first:usize, matrix:Option<&Matrix>, replay:Replay){
@@ -605,7 +612,7 @@ impl Page{
         let page = self.clone();
         let opts = options.clone();
 
-        enum Rendered{ Encodable(SkImage), Raw(Vec<u8>) }
+        enum Rendered{ Encodable(SkImage), Raw(Vec<u8>), Pending(Transfer) }
         let rendered = engine.render(move |cache| {
           let color_space = page.color_space.clone(); // an export always renders in its page's space
           let img_info = ImageInfo::new_n32_premul(page.scaled_dimensions(opts.density), Some(color_space.clone()));
@@ -646,14 +653,17 @@ impl Page{
 
           // extract the results
           let image = surface.make_temporary_image()
-            .or_else(|| surface.image_snapshot_with_bounds(img_info.bounds()))
-            .ok_or("Could not read canvas contents (GPU context lost)".to_string())?;
+            .ok_or("Could not snapshot canvas".to_string())?;
+
+          // let the render thread move on to the next job while the GPU retrieves the finished image
+          if render_thread::is_busy() && image.is_texture_backed(){
+            return Ok(Rendered::Pending(Transfer::start(&mut surface)))
+          }
 
           match opts.format.as_str() {
             "raw" => {
               // return a Rendered::Raw buffer of pixels converted to destination color type
-              let alpha_type = if opts.premultiplied{ AlphaType::Premul }else{ AlphaType::Unpremul };
-              let dst_info = ImageInfo::new(page.scaled_dimensions(opts.density), opts.color_type, alpha_type, Some(color_space.clone()));
+              let dst_info = page.raw_info(&opts);
               let mut buffer: Vec<u8> = vec![0; dst_info.compute_min_byte_size()];
               match surface.read_pixels(&dst_info, &mut buffer, dst_info.min_row_bytes(), (0,0)){
                 true => Ok(Rendered::Raw(buffer)),
@@ -671,16 +681,25 @@ impl Page{
           }
         })?;
 
-        // "raw" is already-converted pixel bytes; everything else is a raster image to compress
         let image = match rendered{
           Rendered::Raw(buffer) => return Ok(buffer),
           Rendered::Encodable(image) => image,
+          Rendered::Pending(transfer) => transfer.wait()
+            .ok_or("Could not read canvas contents (GPU context lost)".to_string())?,
         };
 
         // handle image encoding (image is always raster-backed, so no gpu context is needed)
         let context: Option<&mut skia_safe::gpu::DirectContext> = None;
         match format.as_str(){
-          "raw" => unreachable!("raw handled on the render thread"),
+          "raw" => {
+            // convert after async readbacks (synchronous ones arrive already converted)
+            let raw_info = self.raw_info(&options);
+            let mut buffer: Vec<u8> = vec![0; raw_info.compute_min_byte_size()];
+            match image.read_pixels(&raw_info, &mut buffer, raw_info.min_row_bytes(), (0,0), skia_safe::image::CachingHint::Disallow){
+              true => Some(buffer),
+              false => return Err(format!("Could not encode as raw ({:?})", options.color_type))
+            }
+          }
 
           "jpg" | "jpeg" => {
             let jpg_opts = jpeg_encoder::Options {

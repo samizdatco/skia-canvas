@@ -121,12 +121,60 @@ pub(crate) mod render_thread{
     use std::cell::{Cell, OnceCell};
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::sync::{mpsc, OnceLock};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
+    use skia_safe::{images, Data, Image, Surface, image::{AsyncReadResult, RescaleGamma, RescaleMode}};
     use super::{Engine, gfx::cache::{Cache, DeviceStore}};
 
     type Job = Box<dyn for<'a> FnOnce(Cache<'a>) + Send>;
     static SENDER: OnceLock<mpsc::Sender<Job>> = OnceLock::new();
+    static QUEUED: AtomicUsize = AtomicUsize::new(0); // jobs sent to the render thread but not yet started
+    static HELD: AtomicUsize = AtomicUsize::new(0); // async readbacks whose images haven't been released yet
     thread_local!( static IS_RENDER_THREAD: Cell<bool> = const { Cell::new(false) }; );
+
+    // whether there are any queued jobs waiting behind the current one
+    pub fn is_busy() -> bool { QUEUED.load(Ordering::Relaxed) > 0 }
+
+    // an async readback's eventual image
+    pub struct Transfer(mpsc::Receiver<Option<Image>>);
+
+    impl Transfer{
+        // start reading back a GPU surface without waiting for it; the pixels arrive once the GPU finishes
+        pub fn start(surface:&mut Surface) -> Self{
+            // an async readback's pixels, left in the GPU context's mapped buffer rather than copied out
+            struct RenderedPixels(AsyncReadResult, usize);
+            impl AsRef<[u8]> for RenderedPixels{
+                fn as_ref(&self) -> &[u8]{
+                    // valid while the result lives, and the render thread won't retire the context until it's dropped
+                    unsafe{ std::slice::from_raw_parts(self.0.data(0) as *const u8, self.1) }
+                }
+            }
+            impl Drop for RenderedPixels{
+                fn drop(&mut self){ HELD.fetch_sub(1, Ordering::Relaxed); }
+            }
+
+            let info = surface.image_info();
+            let (tx, rx) = mpsc::channel();
+            HELD.fetch_add(1, Ordering::Relaxed);
+            surface.async_rescale_and_read_pixels(&info.clone(), info.bounds(), RescaleGamma::Src, RescaleMode::Nearest, move |result|{
+                let image = match result.filter(|r| r.count() == 1){
+                    Some(result) => {
+                        let row_bytes = result.row_bytes(0);
+                        let len = row_bytes * info.height() as usize;
+                        images::raster_from_data(&info, Data::new_with_owner(RenderedPixels(result, len)), row_bytes)
+                    }
+                    None => { HELD.fetch_sub(1, Ordering::Relaxed); None }
+                };
+                tx.send(image).ok();
+            });
+            #[cfg(any(feature = "metal", feature = "vulkan"))]
+            if let Some(mut context) = surface.direct_context(){ context.flush_and_submit().ok(); }
+            Self(rx)
+        }
+
+        // block until the GPU has finished
+        pub fn wait(self) -> Option<Image>{ self.0.recv().ok().flatten() }
+    }
 
     thread_local!(
         // the store for all texture-backed rasters produced by the thread's DirectContext
@@ -144,14 +192,20 @@ pub(crate) mod render_thread{
             std::thread::spawn(move ||{
                 IS_RENDER_THREAD.set(true);
                 loop{
-                    match rx.recv_timeout(Duration::from_secs(1)){
+                    // poll more frequently while readbacks are outstanding since their callbacks only fire when checked
+                    let reading = HELD.load(Ordering::Relaxed) > 0;
+                    let timeout = if reading { Duration::from_micros(500) } else { Duration::from_secs(1) };
+                    match rx.recv_timeout(timeout){
                         Ok(job) => with_cache(|cache|{
+                            QUEUED.fetch_sub(1, Ordering::Relaxed);
+
                             // jobs from post() have no return channel, so their errors are printed to
                             // stderr by the default hook then caught here (which keeps the thread running).
                             // jobs from run() catch their own panics and relay an Err through their rx.
                             Engine::with_cleanup(|| catch_unwind(AssertUnwindSafe(|| job(cache))).ok());
                             cache.sweep(); // release any textures that have outlived their TTL
                         }),
+                        Err(mpsc::RecvTimeoutError::Timeout) if reading => {}
                         Err(mpsc::RecvTimeoutError::Timeout) => with_cache(|cache|{
                             cache.sweep(); // expire anything that might spuriously veto retirement
                             if Engine::context_is_idle() && !cache.holds_live_rasters(){
@@ -161,6 +215,10 @@ pub(crate) mod render_thread{
                             }
                         }),
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    }
+                    #[cfg(any(feature = "metal", feature = "vulkan"))]
+                    if HELD.load(Ordering::Relaxed) > 0 {
+                        Engine::with_direct_context(|context| if let Some(context) = context { context.check_async_work_completion() });
                     }
 
                     // the shared store has no thread ot its own to schedule sweeps, so do so on each tick
@@ -182,6 +240,7 @@ pub(crate) mod render_thread{
         let job:Job = Box::new(move |cache| {
             tx.send(super::catch_panic(move || f(cache))).ok();
         });
+        QUEUED.fetch_add(1, Ordering::Relaxed);
         sender().send(job).expect("Render thread unavailable");
         rx.recv().unwrap_or_else(|_| Err("Render thread unavailable".to_string()))
     }
@@ -196,6 +255,7 @@ pub(crate) mod render_thread{
         }
         if let Some(tx) = SENDER.get(){
             let job:Job = Box::new(f);
+            QUEUED.fetch_add(1, Ordering::Relaxed);
             tx.send(job).ok();
         }
     }
