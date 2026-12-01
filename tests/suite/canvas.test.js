@@ -757,7 +757,7 @@ describe("Canvas", ()=>{
     })
 
     test("outline", async () => {
-      FontLibrary.use(`tests/assets/fonts/Monoton-Regular.woff`)
+      FontLibrary.use([`tests/assets/fonts/Monoton-Regular.woff`])
       ctx.font = '40px Monoton'
       ctx.fillText('Hi', 20, 60)
 

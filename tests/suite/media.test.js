@@ -1902,12 +1902,12 @@ describe("FontLibrary", ()=>{
         alias = "PseudonymousBosch";
 
     // with real name
-    assert.doesNotThrow(() => FontLibrary.use(ttf))
+    assert.doesNotThrow(() => FontLibrary.use([ttf]))
     assert(FontLibrary.has(name))
     assert.contains((FontLibrary.family(name) || {}).weights, 400)
 
     // with alias
-    assert.doesNotThrow(() => FontLibrary.use(alias, ttf))
+    assert.doesNotThrow(() => FontLibrary.use(alias, [ttf]))
     assert(FontLibrary.has(alias))
     assert.contains((FontLibrary.family(alias) || {}).weights, 400)
 
@@ -1941,7 +1941,7 @@ describe("FontLibrary", ()=>{
     // load() also takes buffers, alone or mixed with paths, but use() doesn't
     let ttf = fs.readFileSync(findFont("AmstelvarAlpha-VF.ttf")),
         woff2 = fs.readFileSync(findFont("Monoton-Regular.woff2")),
-        [buffered] = FontLibrary.load("Buffered", ttf)
+        [buffered] = FontLibrary.load("Buffered", [ttf])
     assert.equal(buffered.file, "::Buffer::")
     assert.deepEqual(render("Buffered"), render("Copied"))
     assert.equal(FontLibrary.load("Mixed", [woff2, findFont("AmstelvarAlpha-VF.ttf")]).length, 2)
@@ -1974,7 +1974,7 @@ describe("FontLibrary", ()=>{
     for (const ext of ['woff', 'woff2']){
       let woff = findFont("Monoton-Regular." + ext),
           name = "Monoton"
-      assert.doesNotThrow(() => FontLibrary.use(woff))
+      assert.doesNotThrow(() => FontLibrary.use([woff]))
       assert(FontLibrary.has(name))
 
       ctx.font = '256px Monoton'
@@ -1989,7 +1989,7 @@ describe("FontLibrary", ()=>{
   test("can instance variable fonts by weight", () => {
     // Amstelvar exposes a `wght` axis, so heavier weights must lay down more ink
     // (verifies Skia's native variable-font instancing in Typesetter::layout)
-    FontLibrary.use(findFont("AmstelvarAlpha-VF.ttf"))
+    FontLibrary.use([findFont("AmstelvarAlpha-VF.ttf")])
     let ink = weight => {
       ctx.clearRect(0, 0, WIDTH, HEIGHT)
       ctx.font = `${weight} 80px AmstelvarAlpha`

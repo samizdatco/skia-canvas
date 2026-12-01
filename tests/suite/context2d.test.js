@@ -1294,7 +1294,7 @@ describe("Context2D", ()=>{
     })
 
     test("strokeText()", () => {
-      FontLibrary.use(`tests/assets/fonts/Monoton-Regular.woff`)
+      FontLibrary.use([`tests/assets/fonts/Monoton-Regular.woff`])
       let inked = () => ctx.getImageData(0, 0, WIDTH, HEIGHT).data.filter((v, i) => i % 4 == 3 && v > 128).length
 
       ctx.font = '80px Monoton'
@@ -1549,7 +1549,7 @@ describe("Context2D", ()=>{
     })
 
     test("letterSpacing", () => {
-        FontLibrary.use(`tests/assets/fonts/Monoton-Regular.woff`)
+        FontLibrary.use([`tests/assets/fonts/Monoton-Regular.woff`])
 
         let [x, y] = [40, 100]
         let size = 32
@@ -1604,7 +1604,7 @@ describe("Context2D", ()=>{
     })
 
     test("textWrap", () => {
-      FontLibrary.use(`tests/assets/fonts/Monoton-Regular.woff`)
+      FontLibrary.use([`tests/assets/fonts/Monoton-Regular.woff`])
       let inkHeight = () => {
         let data = ctx.getImageData(0, 0, WIDTH, HEIGHT).data,
             minY = HEIGHT,

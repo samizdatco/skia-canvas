@@ -1143,14 +1143,14 @@ interface FontLibrary {
   family(name: string): FontFamily | undefined
   has(familyName: string): boolean
 
-  use(familyName: string, fontPaths?: string | readonly string[]): Font[]
+  use(familyName: string, fontPaths: readonly string[]): Font[]
   use(fontPaths: readonly string[]): Font[]
   use(
     families: Record<string, readonly string[] | string>
   ): Record<string, Font[]>
 
-  load(familyName: string, fonts?: string | Uint8Array | readonly (string | Uint8Array)[]): Font[]
-  load(fonts: Uint8Array | readonly (string | Uint8Array)[]): Font[]
+  load(familyName: string, fonts: readonly (string | Uint8Array)[]): Font[]
+  load(fonts: readonly (string | Uint8Array)[]): Font[]
   load(
     families: Record<string, readonly (string | Uint8Array)[] | string | Uint8Array>
   ): Record<string, Font[]>

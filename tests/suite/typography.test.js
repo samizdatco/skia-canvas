@@ -43,7 +43,7 @@ describe("Typography", () => {
 
   test("fontSynthesis", () => {
     // Monoton has a single (regular) face, so bold/italic have no *real* face to match
-    FontLibrary.use(findFont("Monoton-Regular.woff"))
+    FontLibrary.use([findFont("Monoton-Regular.woff")])
     let render = (spec, synth) => {
       ctx.fontSynthesis = synth
       ctx.clearRect(0, 0, WIDTH, HEIGHT)
@@ -290,7 +290,7 @@ describe("Typography", () => {
 
     test("arbitrary axes", () => {
       // Amstelvar exposes wght, opsz, wdth + custom axes (GRAD, XOPQ, …)
-      FontLibrary.use(findFont("AmstelvarAlpha-VF.ttf"))
+      FontLibrary.use([findFont("AmstelvarAlpha-VF.ttf")])
       ctx.font = "80px AmstelvarAlpha"
 
       ctx.fontVariationSettings = '"wght" 100'
@@ -308,7 +308,7 @@ describe("Typography", () => {
     })
 
     test("weight & stretch axes", () => {
-      FontLibrary.use(findFont("AmstelvarAlpha-VF.ttf"))
+      FontLibrary.use([findFont("AmstelvarAlpha-VF.ttf")])
 
       // font-weight says 100, but an explicit `wght` in the settings must win (CSS Fonts 4)
       ctx.font = "100 80px AmstelvarAlpha"
@@ -326,7 +326,7 @@ describe("Typography", () => {
     test("optical sizing", () => {
       // `opsz` is instanced from the pixel font size by default (48px -> opsz 48), matching browsers
       // rather than converting to points; an explicit `opsz` overrides it (last-wins on duplicate axes)
-      FontLibrary.use(findFont("AmstelvarAlpha-VF.ttf"))
+      FontLibrary.use([findFont("AmstelvarAlpha-VF.ttf")])
       ctx.font = "48px AmstelvarAlpha"
       let auto = ink()
 
@@ -619,7 +619,7 @@ describe("Typography", () => {
 
     test("variable wdth axis", () => {
       // Amstelvar's wdth axis ranges 35–100 (condenses only)
-      FontLibrary.use(findFont("AmstelvarAlpha-VF.ttf"))
+      FontLibrary.use([findFont("AmstelvarAlpha-VF.ttf")])
       ctx.font = "80px AmstelvarAlpha"
 
       ctx.fontStretch = "normal"
