@@ -1937,6 +1937,16 @@ describe("FontLibrary", ()=>{
     let families = FontLibrary.load({Copied:findFont("AmstelvarAlpha-VF.ttf")})
     assert.equal(families.Copied[0].family, "Copied")
     assert(FontLibrary.has("Copied"))
+
+    // load() also takes buffers, alone or mixed with paths, but use() doesn't
+    let ttf = fs.readFileSync(findFont("AmstelvarAlpha-VF.ttf")),
+        woff2 = fs.readFileSync(findFont("Monoton-Regular.woff2")),
+        [buffered] = FontLibrary.load("Buffered", ttf)
+    assert.equal(buffered.file, "::Buffer::")
+    assert.deepEqual(render("Buffered"), render("Copied"))
+    assert.equal(FontLibrary.load("Mixed", [woff2, findFont("AmstelvarAlpha-VF.ttf")]).length, 2)
+    // @ts-expect-error — use() doesn't take buffers
+    assert.throws(() => FontLibrary.use("Mapped", ttf), /load\(\)/)
   })
 
   test("can replace fonts", ()=>{

@@ -11,6 +11,7 @@ use std::path::Path;
 use memmap2::MmapOptions;
 use std::collections::HashMap;
 use neon::prelude::*;
+use neon::types::buffer::TypedArray;
 
 use std::hash::Hash;
 use skia_safe::{Data, FontMgr, Rect, Typeface};
@@ -246,20 +247,22 @@ impl FontLibrary{
     )
   }
 
-  fn load_font(&self, path:&Path, mapped:bool) -> Result<Typeface, String>{
+  fn load_font(&self, path:&Path, buffer:Option<Data>, mapped:bool) -> Result<Typeface, String>{
     let undecodable = || format!("Could not decode font data in {}", path.display());
 
     #[cfg(target_os = "linux")]
     if mapped { sigbus::install(); } // print a meaningful error if a mapped font is truncated
 
-    // mmap files passed to use() rather than copying them, read normally for load()
-    let data = mapped.then_some(path).and_then(|path| fs::File::open(path).ok())
-      .and_then(|file| match cfg!(target_os = "macos"){
-        // use CoW on macOS to survive file modification, read-only elsewhere
-        true => unsafe{ MmapOptions::new().map_copy_read_only(&file) },
-        false => unsafe{ MmapOptions::new().map(&file) },
-      }.ok())
-      .map(Data::new_with_owner)
+    // use buffers as-is, mmap files passed to use() rather than copying them, read normally for load()
+    let data = buffer
+      .or_else(|| mapped.then_some(path).and_then(|path| fs::File::open(path).ok())
+        .and_then(|file| match cfg!(target_os = "macos"){
+          // use CoW on macOS to survive file modification, read-only elsewhere
+          true => unsafe{ MmapOptions::new().map_copy_read_only(&file) },
+          false => unsafe{ MmapOptions::new().map(&file) },
+        }.ok())
+        .map(Data::new_with_owner)
+      )
       .map_or_else(|| fs::read(path).map(Data::new_with_owner), Ok)
       .map_err(|why| format!("{}: \"{}\"", why, path.display()))?;
 
@@ -655,12 +658,18 @@ pub fn family(mut cx: FunctionContext) -> JsResult<JsValue> {
 
 pub fn addFamily(mut cx: FunctionContext) -> JsResult<JsValue> {
   let alias = opt_string_arg(&mut cx, 1);
-  let filenames = cx.argument::<JsArray>(2)?.to_vec(&mut cx)?;
+  let sources = cx.argument::<JsArray>(2)?.to_vec(&mut cx)?;
   let mapped = bool_arg_or(&mut cx, 3, false);
 
-  // load and parse all the font files
-  let fonts = strings_in(&mut cx, &filenames)?.into_iter()
-    .map(|filename| FontLibrary::with_shared(|lib| lib.load_font(Path::new(&filename), mapped)).map(|font| (font, filename)))
+  // read each source as either a buffer of font data or a file path
+  let sources = sources.into_iter().map(|source| match source.downcast::<JsTypedArray<u8>, _>(&mut cx){
+    Ok(buffer) => Ok(("::Buffer::".to_string(), Some(Data::new_copy(buffer.as_slice(&cx))))),
+    Err(_) => Ok((source.to_string(&mut cx)?.value(&mut cx), None)),
+  }).collect::<NeonResult<Vec<_>>>()?;
+
+  // load and parse all the fonts
+  let fonts = sources.into_iter()
+    .map(|(filename, buffer)| FontLibrary::with_shared(|lib| lib.load_font(Path::new(&filename), buffer, mapped)).map(|font| (font, filename)))
     .collect::<Result<Vec<_>, _>>()
     .or_else(|msg| cx.throw_error(msg))?;
 
