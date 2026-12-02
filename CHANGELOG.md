@@ -1,6 +1,8 @@
 # Changelog
 
-## 🥚 ⟩ [Unreleased]
+<!--## 🥚 ⟩ [Unreleased]-->
+
+## 📦 ⟩ [v4.0.2] ⟩ Dec 2, 2026
 
 ### New Features
 - The new [FontLibrary.load()][FontLibrary.load] method takes the same arguments as [use()][FontLibrary.use] but reads fonts directly into memory and accepts `Buffer`s or `Uint8Array`s as well as file paths
@@ -872,7 +874,8 @@
 
 **Initial public release** 🎉
 
-[unreleased]: https://github.com/samizdatco/skia-canvas/compare/v4.0.1...HEAD
+[unreleased]: https://github.com/samizdatco/skia-canvas/compare/v4.0.2...HEAD
+[v4.0.2]: https://github.com/samizdatco/skia-canvas/compare/v4.0.1...v4.0.2
 [v4.0.1]: https://github.com/samizdatco/skia-canvas/compare/v4.0.0...v4.0.1
 [v4.0.0]: https://github.com/samizdatco/skia-canvas/compare/v3.0.8...v4.0.0
 [v3.0.8]: https://github.com/samizdatco/skia-canvas/compare/v3.0.7...v3.0.8
